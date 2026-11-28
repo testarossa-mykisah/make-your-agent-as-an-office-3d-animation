@@ -3,15 +3,16 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { setFailureNoticeText } from "@hatch/space-sdk/client";
-import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
-import type { Actions } from "../../server/src/actions";
+import {
+  MAX_INSTRUCTION_LENGTH, MAX_MISSION_LENGTH, MAX_MODEL_LENGTH,
+  MAX_PROVIDER_LENGTH, MAX_ROSTER_AGENTS, MAX_STRENGTH_LENGTH,
+} from "../../shared/limits";
 import { api, type ApiRequest, type ApiResponse } from "./api";
-import { Plaza3D, type PlazaAgent, type SceneTheme } from "./Plaza3D";
+import { Plaza3D, type PlazaAgent } from "./Plaza3D";
+import { DECK_THEMES, type SceneTheme } from "./missionDeck";
 import { characterDataUrl } from "./characters";
 import {
 BUBBLES,
@@ -20,28 +21,20 @@ ROLES,
 buildContribution,
 buildSynthesis,
 roleRank,
+shortName,
 suggestRoleForModel,
 } from "./catalog";
 
-const FIELDS = actionFields<typeof Actions>();
-
-try {
-  setFailureNoticeText(
-    (_error: unknown, message: string) =>
-      `Terjadi kendala: ${message} Silakan coba lagi.`,
-  );
-} catch {
-  // Penamaan notifikasi gagal tidak boleh menghalangi aplikasi.
-}
-
-type Agent = ApiResponse<typeof api, "listAgents">["agents"][number];
-type UpdateAgentArgs = ApiRequest<typeof api, "updateAgent">;
-type AddAgentArgs = ApiRequest<typeof api, "addAgent">;
-type SaveRunArgs = ApiRequest<typeof api, "saveRun">;
+type Agent = ApiResponse<"listAgents">["agents"][number];
+type UpdateAgentArgs = ApiRequest<"updateAgent">;
+type AddAgentArgs = ApiRequest<"addAgent">;
+type SaveRunArgs = ApiRequest<"saveRun">;
 
 type StepStatus = "thinking" | "done";
 interface LiveStep {
   agentId: number;
+  provider: string;
+  model: string;
   label: string;
   role: string;
   color: string;
@@ -57,21 +50,6 @@ interface LogEntry {
 type Phase = "idle" | "running" | "done" | "stopped";
 
 const ROLE_LIST: string[] = [...ROLES];
-
-/* Nama pendek satu baris, sama seperti label 3D di Plaza3D. */
-const SHORT_NAMES: Record<string, string> = {
-  "GPT-5": "GPT-5",
-  "Claude Sonnet 4.5": "Claude",
-  "Gemini 2.5 Pro": "Gemini",
-  "Muse Wonder": "Muse",
-  "Grok 4": "Grok",
-  "DeepSeek R1": "DeepSeek",
-  "Qwen3-Max": "Qwen",
-  "Mistral Large": "Mistral",
-};
-function shortName(name: string): string {
-  return SHORT_NAMES[name] ?? name.split(" ")[0] ?? name;
-}
 
 function nowTime(): string {
   return new Date().toLocaleTimeString("id-ID", { hour12: false });
@@ -140,82 +118,7 @@ function PanelTitle({ children, right }: { children: string; right?: ReactNode }
   );
 }
 
-/* ---------- Latar luar (tema ruangan 3D) ---------- */
-const THEME_OPTIONS: { id: SceneTheme; name: string; desc: string }[] = [
-  { id: "fuji", name: "Gunung Fuji", desc: "Jepang tenang, pagi lembut" },
-  { id: "burj", name: "Burj Khalifa", desc: "Dubai mewah, senja emas" },
-  { id: "space", name: "Luar Angkasa", desc: "Stasiun luar angkasa" },
-];
-
-/* Warna dasar halaman menyesuaikan tema secara halus; panel tetap bone
-   dengan teks tinta gelap agar kontras selalu terjaga. */
-const THEME_PAGE_VARS: Record<SceneTheme, CSSProperties> = {
-  fuji: {
-    "--bg": "#171310",
-    "--ground-2": "#221a14",
-  } as CSSProperties,
-  burj: {
-    "--bg": "#171009",
-    "--ground-2": "#251808",
-  } as CSSProperties,
-  space: {
-    "--bg": "#0c1018",
-    "--ground-2": "#131a29",
-  } as CSSProperties,
-};
-
-/* Pratinjau mini prosedural (SVG) yang menggambarkan tiap tema apa adanya:
-   Fuji bersalju + sakura, menara Burj di cakrawala senja, Bumi + bintang. */
-function ThemePreview({ theme }: { theme: SceneTheme }) {
-  if (theme === "fuji") {
-    return (
-      <svg width="46" height="30" viewBox="0 0 46 30" aria-hidden="true" className="shrink-0 rounded-[4px]">
-        <rect width="46" height="30" fill="#BFD9E8" />
-        <rect y="21" width="46" height="9" fill="#EFE3CC" />
-        <polygon points="8,24 23,6 38,24" fill="#5E7791" />
-        <polygon points="19.5,10.5 23,6 26.5,10.5 24.8,9.3 23,11 21.2,9.3" fill="#F8F4EC" />
-        <circle cx="5" cy="5" r="2.2" fill="#F4C3D2" />
-        <circle cx="9" cy="3.4" r="1.7" fill="#EEA3B8" />
-        <circle cx="41" cy="6" r="2.6" fill="#FFEFC4" />
-      </svg>
-    );
-  }
-  if (theme === "burj") {
-    return (
-      <svg width="46" height="30" viewBox="0 0 46 30" aria-hidden="true" className="shrink-0 rounded-[4px]">
-        <rect width="46" height="30" fill="#C97A36" />
-        <rect y="0" width="46" height="10" fill="#7A4023" />
-        <circle cx="9" cy="17" r="3.4" fill="#FFDCA6" />
-        <rect x="2" y="20" width="7" height="10" fill="#2A170E" />
-        <rect x="12" y="23" width="6" height="7" fill="#2A170E" />
-        <rect x="36" y="19" width="8" height="11" fill="#2A170E" />
-        <polygon points="26,30 28.6,9 29.4,4 30,9 32.6,30" fill="#241108" />
-        <rect x="29.2" y="1.5" width="1.4" height="4" fill="#241108" />
-        <rect x="27.6" y="14" width="1.6" height="1.6" fill="#FFD9A0" />
-        <rect x="30.4" y="19" width="1.6" height="1.6" fill="#FFD9A0" />
-        <rect x="28.4" y="24" width="1.6" height="1.6" fill="#FFC46B" />
-        <rect x="38" y="22" width="1.6" height="1.6" fill="#FFC46B" />
-        <rect x="4" y="23" width="1.6" height="1.6" fill="#FFC46B" />
-      </svg>
-    );
-  }
-  return (
-    <svg width="46" height="30" viewBox="0 0 46 30" aria-hidden="true" className="shrink-0 rounded-[4px]">
-      <rect width="46" height="30" fill="#04060B" />
-      <circle cx="7" cy="6" r="1" fill="#FFFFFF" />
-      <circle cx="18" cy="3.4" r="0.8" fill="#FFFFFF" opacity="0.7" />
-      <circle cx="30" cy="7" r="0.9" fill="#FFFFFF" opacity="0.85" />
-      <circle cx="42" cy="3.6" r="0.8" fill="#FFFFFF" opacity="0.6" />
-      <circle cx="24" cy="12" r="0.7" fill="#FFFFFF" opacity="0.5" />
-      <circle cx="12" cy="24" r="9.5" fill="#2E6BD8" />
-      <ellipse cx="9" cy="21" rx="3.6" ry="2" fill="#4AA460" />
-      <ellipse cx="15" cy="26" rx="3" ry="1.6" fill="#4AA460" opacity="0.8" />
-      <ellipse cx="10" cy="26.5" rx="4" ry="1.2" fill="#FFFFFF" opacity="0.55" />
-      <circle cx="37" cy="16" r="3.2" fill="#C98A5A" />
-      <ellipse cx="37" cy="16" rx="5.4" ry="1.3" fill="none" stroke="#F0E6D2" strokeOpacity="0.4" strokeWidth="0.8" transform="rotate(-18 37 16)" />
-    </svg>
-  );
-}
+const DECK_THEME_IDS = ["fuji", "burj", "space"] as const;
 
 const panelCls =
   "rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-4 text-[var(--ink)] shadow-[0_12px_32px_rgba(0,0,0,0.35)] sm:p-5";
@@ -269,7 +172,7 @@ function AgentEditor({
           <input
             id={`model-${agent.id}`}
             className={inputCls}
-            {...FIELDS.updateAgent.model}
+            maxLength={MAX_MODEL_LENGTH}
             value={model}
             onChange={(e) => setModel(e.target.value)}
           />
@@ -322,11 +225,12 @@ function AgentEditor({
           id={`instruksi-${agent.id}`}
           className={inputCls}
           rows={2}
-          {...FIELDS.updateAgent.instruction}
+          maxLength={MAX_INSTRUCTION_LENGTH}
           placeholder="cth. Selalu jawab dengan poin-poin singkat dan satu contoh nyata."
           value={instruction}
           onChange={(e) => setInstruction(e.target.value)}
         />
+        <p className="mt-1 text-xs text-[var(--dim)]">Instruksi disimpan di profil agen. Misi simulasi memakai template tetap.</p>
         {dirtyInstruction && (
           <button
             type="button"
@@ -398,7 +302,8 @@ function AddAgentForm({
           <input
             id="baru-provider"
             className={inputCls}
-            {...FIELDS.addAgent.provider}
+            required
+            maxLength={MAX_PROVIDER_LENGTH}
             placeholder="cth. Cohere"
             value={provider}
             onChange={(e) => setProvider(e.target.value)}
@@ -409,7 +314,8 @@ function AddAgentForm({
           <input
             id="baru-model"
             className={inputCls}
-            {...FIELDS.addAgent.model}
+            required
+            maxLength={MAX_MODEL_LENGTH}
             placeholder="cth. Command R+"
             value={model}
             onChange={(e) => setModel(e.target.value)}
@@ -444,7 +350,7 @@ function AddAgentForm({
           <input
             id="baru-kuat"
             className={inputCls}
-            {...FIELDS.addAgent.strength}
+            maxLength={MAX_STRENGTH_LENGTH}
             placeholder="cth. Kuat dalam penalaran rantai panjang."
             value={strength}
             onChange={(e) => setStrength(e.target.value)}
@@ -562,7 +468,7 @@ export function App() {
   const [log, setLog] = useState<LogEntry[]>([]);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [finalSynthesis, setFinalSynthesis] = useState<string | null>(null);
-  const [savedNote, setSavedNote] = useState(false);
+  const [runToSave, setRunToSave] = useState<SaveRunArgs | null>(null);
   const [copied, setCopied] = useState(false);
   const [stageId, setStageId] = useState<number | null>(null);
   const [bubble, setBubble] = useState<string | null>(null);
@@ -584,7 +490,6 @@ export function App() {
 
   const runIdRef = useRef(0);
   const startRef = useRef(0);
-  const seededRef = useRef(false);
   const logBoxRef = useRef<HTMLDivElement | null>(null);
 
   const reducedMotion = useMemo(
@@ -634,22 +539,6 @@ export function App() {
 
   const invalidateAgents = () =>
     queryClient.invalidateQueries({ queryKey: ["agents"] });
-
-  const seedMut = useMutation({
-    mutationFn: () => api.seedDefaults({}),
-    onSuccess: invalidateAgents,
-  });
-  useEffect(() => {
-    if (
-      agentsQuery.data &&
-      agentsQuery.data.agents.length === 0 &&
-      !seededRef.current
-    ) {
-      seededRef.current = true;
-      seedMut.mutate();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentsQuery.data]);
 
   const updateMut = useMutation({
     mutationFn: async (patch: UpdateAgentArgs) => await api.updateAgent(patch),
@@ -721,7 +610,7 @@ export function App() {
     mutationFn: async (args: SaveRunArgs) => await api.saveRun(args),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["runs"] });
-      setSavedNote(true);
+      pushLog("Hasil akhir tersimpan di Riwayat.");
     },
   });
   const deleteRunMut = useMutation({
@@ -813,6 +702,7 @@ export function App() {
     setLog((prev) => [...prev.slice(-79), { time: nowTime(), text }]);
 
   async function runMission() {
+    if (phase === "running" || saveRunMut.isPending) return;
     const text = mission.trim();
     if (!text) {
       setMissionError("Tulis dulu misinya, lalu jalankan.");
@@ -832,7 +722,8 @@ export function App() {
     setRunTotal(queue.length);
     setLog([]);
     setFinalSynthesis(null);
-    setSavedNote(false);
+    setRunToSave(null);
+    saveRunMut.reset();
     setCopied(false);
     setCopyError("");
     setElapsedMs(0);
@@ -842,7 +733,6 @@ export function App() {
 
     const headlines: string[] = [];
     const steps: LiveStep[] = [];
-    let editorText: string | null = null;
 
     for (let i = 0; i < queue.length; i++) {
       const agent = queue[i];
@@ -853,6 +743,8 @@ export function App() {
       setBubble(BUBBLES[agent.role] ?? "Giliran saya berkontribusi.");
       const thinking: LiveStep = {
         agentId: agent.id,
+        provider: agent.provider,
+        model: agent.model,
         label,
         role: agent.role,
         color: agent.color,
@@ -868,15 +760,10 @@ export function App() {
       if (!alive()) return;
 
       const draft = buildContribution(agent.role, text, headlines);
-      let body = draft.text;
-      if (agent.instruction.trim()) {
-        body += `\nInstruksi khusus dari pengguna untuk agen ini: “${agent.instruction.trim()}” — diterapkan pada kontribusi di atas.`;
-      }
-      const done: LiveStep = { ...thinking, headline: draft.headline, text: body, status: "done" };
+      const done: LiveStep = { ...thinking, ...draft, status: "done" };
       steps[i] = done;
       setLiveSteps([...steps]);
       headlines.push(`${label} — ${draft.headline}`);
-      if (agent.role === "Editor dan Peringkas") editorText = body;
       pushLog(`${label} selesai: ${draft.headline}.`);
       setBubble(null);
       await sleep(reducedMotion ? 150 : 450);
@@ -885,22 +772,22 @@ export function App() {
 
     const duration = performance.now() - startRef.current;
     setElapsedMs(duration);
-    const synthesis = editorText ?? buildSynthesis(text, headlines);
+    const synthesis = buildSynthesis(text, headlines);
     setFinalSynthesis(synthesis);
     setStageId(null);
     setBubble(null);
     setPhase("done");
-    pushLog(`Misi selesai dalam ${formatDuration(duration)}. Hasil akhir tersimpan otomatis ke Riwayat.`);
-    saveRunMut.mutate({
+    pushLog(`Misi selesai dalam ${formatDuration(duration)}.`);
+    const completedRun: SaveRunArgs = {
+      runKey: crypto.randomUUID(),
       mission: text,
       synthesis,
       durationMs: Math.round(duration),
       agentsUsed: queue.map((a) => ({ provider: a.provider, model: a.model, role: a.role })),
-      steps: steps.map((s) => {
-        const [provider = "", model = ""] = s.label.split(" · ");
-        return { provider, model, role: s.role, text: s.text };
-      }),
-    });
+      steps: steps.map(({ provider, model, role, text }) => ({ provider, model, role, text })),
+    };
+    setRunToSave(completedRun);
+    saveRunMut.mutate(completedRun);
   }
 
   function stopMission() {
@@ -952,10 +839,7 @@ export function App() {
   const detailRun = runs.find((r) => r.id === detailRunId) ?? null;
 
   return (
-    <div
-      className="min-h-screen bg-[var(--bg)] text-[var(--text)] transition-colors duration-500"
-      style={THEME_PAGE_VARS[theme]}
-    >
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <header className="pt-safe px-4 pb-2 pt-4 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -973,76 +857,36 @@ export function App() {
       </header>
 
       <main className="grid grid-cols-1 items-start gap-4 px-4 pb-10 sm:px-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        {/* ===== Plaza 3D ===== */}
-        <section
-          aria-label="Kantor 3D agen"
-          className="order-1 overflow-hidden rounded-[10px] border border-[var(--border-dark)] bg-[var(--ground-2)] shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
-        >
-          <div className="border-b border-[var(--border-dark)] px-3 py-2.5">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span
-                id="latar-luar-label"
-                className="font-mono text-xs font-semibold text-[var(--dim-on-dark)]"
-              >
-                Latar Luar
-              </span>
-              <div
-                role="radiogroup"
-                aria-labelledby="latar-luar-label"
-                className="flex flex-wrap gap-2"
-              >
-                {THEME_OPTIONS.map((opt) => {
-                  const isActive = theme === opt.id;
-                  return (
-                    <label key={opt.id} className="cursor-pointer">
-                      <input
-                        type="radio"
-                        name="latar-luar"
-                        value={opt.id}
-                        checked={isActive}
-                        onChange={() => chooseTheme(opt.id)}
-                        className="peer sr-only"
-                        aria-label={`Latar luar ${opt.name} — ${opt.desc}`}
-                      />
-                      <span
-                        className={`flex min-h-11 items-center gap-2 rounded-md border px-2.5 py-1.5 text-[var(--text)] transition-colors peer-checked:border-[var(--accent)] peer-checked:bg-[var(--bg)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[var(--ground-2)] ${
-                          isActive
-                            ? "border-[var(--accent)] bg-[var(--bg)]"
-                            : "border-[var(--border-dark)] bg-[var(--ink)]/40"
-                        }`}
-                      >
-                        <ThemePreview theme={opt.id} />
-                        <span className="text-left leading-tight">
-                          <span className="block text-sm font-bold">{opt.name}</span>
-                          <span className="block text-[11px] text-[var(--dim-on-dark)]">
-                            {opt.desc}
-                          </span>
-                        </span>
-                        {isActive && (
-                          <span
-                            className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-ink)]"
-                            aria-hidden="true"
-                          >
-                            <Icon d={I.check} size={11} /> Terpilih
-                          </span>
-                        )}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
+        <section aria-labelledby="mission-deck-title" className="mission-deck order-1">
+          <div className="mission-deck-header">
+            <div>
+              <p className="deck-eyebrow">01 <span aria-hidden="true">/</span> Simulasi lokal</p>
+              <h2 id="mission-deck-title" className="font-display text-2xl font-bold">Mission Deck</h2>
             </div>
-            <p className="mt-1.5 font-mono text-[11px] text-[var(--dim-on-dark)]" aria-live="polite">
-              Tema aktif: {THEME_OPTIONS.find((o) => o.id === theme)?.name} — interior
-              kantor ikut menyesuaikan, pilihan tersimpan otomatis.
-            </p>
-            {themeError && (
-              <p className="mt-1 text-sm font-semibold text-[#ff9d94]" role="alert">
-                {themeError}
-              </p>
-            )}
+            <div className="deck-palette" role="radiogroup" aria-label="Palet Mission Deck">
+              {DECK_THEME_IDS.map((id) => {
+                const option = DECK_THEMES[id];
+                return (
+                  <label key={id} className="cursor-pointer">
+                    <input
+                      type="radio"
+                      name="deck-theme"
+                      value={id}
+                      checked={theme === id}
+                      onChange={() => chooseTheme(id)}
+                      className="peer sr-only"
+                    />
+                    <span className="deck-theme-option">
+                      <span className="deck-swatch" style={{ backgroundColor: option.background }} aria-hidden="true" />
+                      {option.name}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+            {themeError && <p className="basis-full text-sm text-[#ffb4a8]" role="alert">{themeError}</p>}
           </div>
-          <div className="relative h-[380px] sm:h-[460px] lg:h-[540px]">
+          <div className={`deck-viewport${webglError ? " deck-viewport-fallback" : ""}`}>
             {webglError ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
                 <Icon d={I.cube} size={34} />
@@ -1083,45 +927,30 @@ export function App() {
                 onLabelsHidden={setHiddenLabels}
               />
             )}
-            {!webglError && (
-              <>
-                {hiddenLabels > 0 && (
-                  <p className="absolute left-3 top-3 max-w-[70%] rounded-md bg-[var(--ink)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--text)]" role="status">
-                    {hiddenLabels} label agen disembunyikan sementara agar tidak bertumpuk — putar atau zoom kamera untuk melihatnya
-                  </p>
-                )}
-                <div className="pointer-events-none absolute inset-x-3 bottom-2 flex flex-wrap items-end gap-x-3 gap-y-2">
-                  <p className="max-w-[62%] font-mono text-[11px] text-[var(--dim-on-dark)] sm:max-w-[46%]">
-                    Seret untuk memutar 360°
-                    <span className="hidden sm:inline"> · Cubit / gulir untuk zoom · Tombol panah memutar saat kanvas fokus</span>
-                    {" "}· Ketuk karakter untuk memilih
-                  </p>
-                  <div className="pointer-events-auto ml-auto flex flex-wrap justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setCameraResetNonce((n) => n + 1)}
-                      className="inline-flex items-center rounded-md border border-[var(--border-dark)] bg-[var(--ink)] px-3 text-xs font-semibold text-[var(--text)] shadow-[0_6px_18px_rgba(0,0,0,0.4)]"
-                    >
-                      Reset Kamera
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={ambientPaused}
-                      onClick={() => setAmbientPaused((v) => !v)}
-                      className="inline-flex items-center rounded-md border border-[var(--border-dark)] bg-[var(--ink)] px-3 text-xs font-semibold text-[var(--text)] shadow-[0_6px_18px_rgba(0,0,0,0.4)]"
-                    >
-                      {ambientPaused ? "Lanjutkan Animasi Santai" : "Jeda Animasi Santai"}
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-            {stageAgent && phase === "running" && (
-              <p className="absolute right-3 top-3 rounded-md bg-[var(--ink)] px-3 py-1.5 font-mono text-xs text-[var(--accent)]">
-                Sedang bekerja: {stageAgent.provider} · {stageAgent.model}
-              </p>
-            )}
           </div>
+          {!webglError && (
+            <div className="mission-deck-footer">
+              <div className="min-w-0 text-xs text-[var(--dim-on-dark)]">
+                {stageAgent && phase === "running" ? (
+                  <p className="text-[var(--accent)]">Sedang bekerja: {stageAgent.model}</p>
+                ) : (
+                  <p>Seret untuk memutar · Gulir atau cubit untuk zoom · Ketuk agen untuk memilih</p>
+                )}
+                {hiddenLabels > 0 && (
+                  <p role="status" className="mt-1">{hiddenLabels} label bertumpuk. Putar atau zoom untuk melihatnya.</p>
+                )}
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <button type="button" onClick={() => setCameraResetNonce((n) => n + 1)} className="deck-control">
+                  Reset Kamera
+                </button>
+                <button type="button" aria-pressed={ambientPaused} onClick={() => setAmbientPaused((v) => !v)} className="deck-control">
+                  <span className="sr-only">{ambientPaused ? "Lanjutkan Animasi Santai" : "Jeda Animasi Santai"}</span>
+                  <span aria-hidden="true">{ambientPaused ? "Lanjutkan" : "Jeda animasi"}</span>
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* ===== Kolom kanan: Misi, Roster, Hasil, Riwayat ===== */}
@@ -1136,7 +965,7 @@ export function App() {
               id="misi"
               className={inputCls}
               rows={4}
-              {...FIELDS.saveRun.mission}
+              maxLength={MAX_MISSION_LENGTH}
               placeholder="cth. Rancang rencana peluncuran produk minuman herbal untuk pasar anak muda…"
               value={mission}
               onChange={(e) => setMission(e.target.value)}
@@ -1175,7 +1004,7 @@ export function App() {
               <button
                 type="button"
                 onClick={runMission}
-                disabled={activeAgents.length === 0}
+                disabled={activeAgents.length === 0 || saveRunMut.isPending}
                 className="mt-4 flex w-full items-center justify-center gap-2 rounded-md bg-[var(--accent)] px-4 font-display text-base font-bold text-[var(--accent-ink)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Icon d={I.play} size={17} /> Jalankan Misi
@@ -1241,6 +1070,12 @@ export function App() {
             >
               Roster Agen
             </PanelTitle>
+
+            {(updateMut.error || addMut.error || resetMut.error) && (
+              <p role="alert" className="mb-2 text-sm text-[var(--danger)]">
+                {(updateMut.error ?? addMut.error ?? resetMut.error)?.message}
+              </p>
+            )}
 
             {agentsQuery.isPending ? (
               <p className="text-sm text-[var(--dim)]">Memuat roster…</p>
@@ -1447,7 +1282,9 @@ export function App() {
               />
             )}
 
-            {showAdd ? (
+            {agents.length >= MAX_ROSTER_AGENTS ? (
+              <p className="mt-3 text-sm text-[var(--dim)]">Kapasitas kantor {MAX_ROSTER_AGENTS} agen.</p>
+            ) : showAdd ? (
               <AddAgentForm
                 pending={addMut.isPending}
                 onCancel={() => setShowAdd(false)}
@@ -1487,8 +1324,23 @@ export function App() {
                 <p className="whitespace-pre-wrap text-sm leading-relaxed">{finalSynthesis}</p>
                 <p className="mt-3 font-mono text-xs text-[var(--dim)]">
                   {finalSynthesis.length.toLocaleString("id-ID")} karakter
-                  {savedNote ? " · Tersimpan otomatis ke Riwayat" : ""}
+                  {saveRunMut.isPending && " · Menyimpan ke Riwayat…"}
+                  {saveRunMut.isSuccess && " · Tersimpan di Riwayat"}
                 </p>
+                {saveRunMut.isError && runToSave && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <p className="text-sm text-[var(--danger)]" role="alert">
+                      Hasil belum tersimpan. {saveRunMut.error.message}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => saveRunMut.mutate(runToSave)}
+                      className="rounded-md border border-[var(--ink)] px-3 text-sm font-semibold"
+                    >
+                      Coba simpan lagi
+                    </button>
+                  </div>
+                )}
                 {copied && (
                   <p className="mt-2 text-sm font-semibold text-[var(--ink-soft)]" role="status">
                     Hasil akhir tersalin ke clipboard.
@@ -1507,8 +1359,7 @@ export function App() {
               </p>
             ) : (
               <p className="text-sm text-[var(--ink-soft)]">
-                Hasil akhir muncul di sini setelah misi selesai dijalankan: sintesis gabungan dari
-                semua agen aktif, disusun oleh Editor atau dirangkum otomatis dari kontribusi tim.
+                  Ringkasan kontribusi semua agen aktif muncul setelah misi selesai.
               </p>
             )}
           </section>
@@ -1518,6 +1369,13 @@ export function App() {
             <PanelTitle>Riwayat Misi</PanelTitle>
             {runsQuery.isPending ? (
               <p className="text-sm text-[var(--dim)]">Memuat riwayat…</p>
+            ) : runsQuery.isError ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm text-[var(--danger)]" role="alert">Riwayat gagal dimuat.</p>
+                <button type="button" className="rounded-md border px-3 text-sm" onClick={() => void runsQuery.refetch()}>
+                  Muat ulang riwayat
+                </button>
+              </div>
             ) : runs.length === 0 ? (
               <div>
                 <p className="text-sm text-[var(--ink-soft)]">

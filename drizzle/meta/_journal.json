@@ -22,6 +22,20 @@
       "when": 1795024503077,
       "tag": "0003_add_settings_table",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795032000000,
+      "tag": "0004_mission_run_key",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795132800000,
+      "tag": "0005_demo_roster",
+      "breakpoints": true
     }
   ]
 }

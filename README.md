@@ -1,10 +1,9 @@
 # Space 3D Agen
 
-Kantor 3D interaktif (Three.js) tempat delapan agen model AI dari berbagai
-provider bekerja sebagai karakter voxel humanoid. Beri mereka sebuah misi,
-dan mereka menjalankannya bergiliran — berjalan ke meja masing-masing,
-duduk, dan mengetik di laptop. Saat tidak ada job, mereka ngopi, main game,
-ngobrol santai, peregangan, cek ponsel, atau jalan santai di sekitar kantor.
+Mission Deck adalah ruang kendali 3D interaktif (Three.js) untuk tiga agen
+voxel demo. Saat misi berjalan, agen bergiliran menuju konsol, duduk, dan
+mengetik. Saat santai, mereka bisa ngopi, main game, ngobrol, peregangan,
+cek ponsel, atau jalan di sepanjang dek.
 
 > **Simulasi orkestrasi lokal — bukan panggilan API provider.** Misi
 > dijalankan sebagai simulasi di sisi aplikasi: tidak ada API key, tidak ada
@@ -12,21 +11,20 @@ ngobrol santai, peregangan, cek ponsel, atau jalan santai di sekitar kantor.
 > teks misi plus template per-role. Jangan menganggap hasilnya sebagai
 > keluaran model yang sebenarnya.
 
-## Agen bawaan (8)
+## Agen bawaan (3)
 
-| Provider | Model | Role |
-| --- | --- | --- |
-| OpenAI | GPT-5 | Koordinator Misi |
-| Anthropic | Claude Sonnet 4.5 | Programmer |
-| Google | Gemini 2.5 Pro | Peneliti |
-| Meta | Muse Wonder | Penulis dan Perencana |
-| xAI | Grok 4 | Pengkritik |
-| DeepSeek | DeepSeek R1 | Penalar Logika |
-| Alibaba | Qwen3-Max | Spesialis Multibahasa |
-| Mistral | Mistral Large | Editor dan Peringkas |
+| Provider | Model | Role | Rilis |
+| --- | --- | --- | --- |
+| OpenAI | GPT-6.2 Astra | Koordinator Misi | [17 November 2026](https://openai.com/index/introducing-gpt-6-2-astra-sol/) |
+| Anthropic | Claude Fable 5.2 | Programmer | [9 November 2026](https://www.anthropic.com/claude-fable-and-mythos-5-2) |
+| Google | Gemini 4 Neon | Peneliti | [18 November 2026](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/) |
 
 Ada 9 pilihan role. Role disarankan otomatis saat model berubah, tapi
 pilihan manual tetap dipertahankan.
+
+Roster demo lama yang masih memakai pengaturan bawaan diperbarui menjadi
+tiga agen saat startup. Riwayat misi dan roster yang sudah disesuaikan
+tetap tersimpan.
 
 ## Fitur
 
@@ -39,56 +37,68 @@ pilihan manual tetap dipertahankan.
   atau hapus massal lewat checkbox — minimal 1 agen harus tersisa, dan
   hapus dinonaktifkan selama misi berjalan). Riwayat misi tidak ikut
   terhapus saat agen dihapus.
-- **Latar Luar (3 tema):** Gunung Fuji, Burj Khalifa, dan Luar Angkasa.
-  Setiap tema mengubah interior kantor, furnitur, dan pencahayaan — dan
-  sebuah panorama silinder raksasa mengelilingi seluruh ruangan dengan
-  lukisan tema aktif, sehingga pemandangan terlihat ke segala arah saat
-  kamera diputar 360°. Pilihan tema tersimpan dan bertahan setelah reload,
-  dan bisa diganti di tengah misi tanpa mereset misi. Semua pemandangan
-  dan tekstur dibuat prosedural di kode (tanpa gambar eksternal).
-- **Kamera:** orbit 360° penuh (sudut vertikal dibatasi agar tidak menembus
-  lantai), zoom, tombol Reset Kamera, dan rotasi dengan tombol panah saat
-  kanvas fokus. Label nama agen pendek satu baris, ditumpuk otomatis saat
-  bertumpuk dan dijepit ke dalam kanvas.
+- **Mission Deck:** platform terbuka dengan konsol kerja, layar kendali,
+  dan dua sudut istirahat. Tidak ada dinding, jendela, atau panorama;
+  gradasi lembut menjadi latar. Konsol tambahan muncul saat agen ditambahkan.
+- **Palet (3 pilihan):** Embun, Senja, dan Grafit. Palet mengganti warna
+  dek dan latarnya tanpa mengubah tata ruang atau menghentikan misi.
+  Pilihan tersimpan setelah reload.
+- **Kamera:** sudut awal isometrik, orbit 360°, zoom, tombol Reset Kamera,
+  dan tombol panah saat kanvas fokus. Label nama pendek ditata otomatis
+  agar mudah dibaca.
 - **Animasi santai:** tombol Jeda/Lanjutkan Animasi Santai membekukan hanya
   gerakan idle, bukan animasi kerja.
 
 ## Teknologi
 
 - Client: React 19 + TypeScript, Three.js, Tailwind CSS 4, TanStack Query
-- Server: server actions TypeScript, Drizzle ORM + SQLite (libSQL)
-- Build: Bun (`client/build.mjs`, `bun build` untuk server)
-- Migrasi database: `drizzle/0001_initial.sql`,
-  `drizzle/0002_agents_and_mission_runs.sql`,
-  `drizzle/0003_add_settings_table.sql`
+- Server: Bun, server actions TypeScript, Drizzle ORM + SQLite
+- Build frontend: bundler Bun dan plugin Tailwind CSS
+- Migrasi database: `drizzle/`
 
 ## Menjalankan
 
-Repo ini adalah **Muse/Hatch TypeScript space** (`space.json`, runtime
-`typescript`). Cara menjalankannya adalah sebagai space di dalam runtime
-Hatch/Muse — bukan sebagai server standalone. Dependensi
-`@hatch/space-sdk` di `package.json` mengarah ke instalasi Hatch
-(`file:/opt/hatch/skills/spaces/ts-runtime/dist/space-sdk.tgz`), dan
-entry point runtime adalah `client/dist/index.html`.
+Jalankan dari direktori utama repo dengan Bun versi 1.3.10 atau yang lebih baru.
 
 ```bash
-bun install
-bun run typecheck   # tsc client + server
-bun run build       # build server lalu client
+bun install --frozen-lockfile
+bun run dev
 ```
 
-Data roster, riwayat misi, dan tema tersimpan di database SQLite yang
-dikelola runtime (file `app.db` tidak disertakan di repo ini).
+Buka `http://127.0.0.1:3000`. Server membuat `data/app.db`, menjalankan migrasi,
+dan menyiapkan roster bawaan pada startup pertama. Gunakan `OFFICE_PORT` untuk
+mengatur port atau `OFFICE_DB_PATH` untuk memilih lokasi database lain.
+
+Untuk memeriksa dan menjalankan build produksi secara lokal:
+
+```bash
+bun run typecheck
+bun run build
+bun run start
+```
+
+## Arah pengembangan
+
+Space 3D Agen sedang dikembangkan menjadi kantor virtual untuk memantau pekerjaan
+agen AI. Target berikutnya adalah satu konektor yang dapat menerjemahkan status
+agen sungguhan menjadi aktivitas karakter, dengan detail tugas dan hasil yang
+bisa dibuka dari tampilan 3D.
+
+Versi saat ini berjalan sebagai satu workspace lokal dengan kapasitas 16 agen.
+Untuk versi publik, tahap berikutnya mencakup isolasi data antar-workspace,
+autentikasi, dan kuota per pengguna sebelum membuka akses ke internet.
 
 ## Struktur
 
 ```text
 client/src/App.tsx        # UI utama: roster, misi, riwayat, pemilih tema
-client/src/Plaza3D.tsx    # scene Three.js: kantor, karakter voxel, panorama
+client/src/Plaza3D.tsx    # kamera, karakter voxel, dan animasi aktivitas
+client/src/missionDeck.ts # model 3D dek, konsol, dan palet
 client/src/characters.ts  # definisi karakter voxel per agen
 client/src/catalog.ts     # katalog provider/model/role
 client/src/api.ts         # pemanggilan server actions
 server/src/actions.ts     # actions: roster, misi, riwayat, tema
+server/src/index.ts       # server HTTP dan rute aplikasi
 server/src/schema.ts      # skema Drizzle
 drizzle/                  # migrasi SQL
 ```

@@ -25,13 +25,25 @@ export const ROLE_ORDER: Role[] = [
   "Penulis dan Perencana",
   "Spesialis Multibahasa",
   "Pengkritik",
-  "Editor dan Peringkas",
   "Perancang",
+  "Editor dan Peringkas",
 ];
 
 export function roleRank(role: string): number {
   const i = (ROLE_ORDER as string[]).indexOf(role);
   return i === -1 ? ROLE_ORDER.length : i;
+}
+
+const SHORT_NAMES = new Map([
+  ["GPT-6.2 Astra", "GPT-6.2"],
+  ["Claude Fable 5.2", "Claude Fable"],
+  ["Gemini 4 Neon", "Gemini Neon"],
+  ["Muse Wonder", "Muse"],
+  ["Qwen3-Max", "Qwen"],
+]);
+
+export function shortName(name: string): string {
+  return SHORT_NAMES.get(name) ?? name.split(" ")[0] ?? name;
 }
 
 // Saran role otomatis berdasarkan kata kunci pada nama model. Pilihan manual

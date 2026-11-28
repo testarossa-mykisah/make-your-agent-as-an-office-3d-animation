@@ -24,6 +24,7 @@ export const settings = sqliteTable("settings", {
 
 export const missionRuns = sqliteTable("mission_runs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  runKey: text("run_key").unique(),
   mission: text("mission").notNull(),
   synthesis: text("synthesis").notNull(),
   agentsUsed: text("agents_used").notNull(),
